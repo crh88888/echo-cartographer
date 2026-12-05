@@ -30,36 +30,61 @@ export function drawWorld(ctx, state) {
   drawOrbitRings(ctx, world, cam);
   drawRocks(ctx, world, cam);
   drawDerelict(ctx, world, cam, state.elapsed);
+  drawRuins(ctx, world, cam, state.elapsed, state.now);
+  drawStation(ctx, world, cam, state.elapsed, state.now);
   drawGate(ctx, world, cam, state.elapsed);
   for (const planet of world.planets) drawPlanet(ctx, planet, cam, state.elapsed, state.now);
+  drawComet(ctx, world, cam, state.elapsed, state.now);
   drawPingWaves(ctx, state.scan, cam);
-  drawShip(ctx, ship, cam);
+  drawShip(ctx, ship, cam, state.elapsed);
   drawWorldLabels(ctx, state);
 }
 
 function drawBackground(ctx, world, cam, t) {
-  ctx.fillStyle = '#04070f';
+  // Deep space is not flat black: a faint blue falloff toward the edges.
+  const base = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, 120, VIEW_W / 2, VIEW_H / 2, 900);
+  base.addColorStop(0, '#060b18');
+  base.addColorStop(1, '#02040a');
+  ctx.fillStyle = base;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-  // Nebulae: slow colour in the dark.
+  // Nebulae: layered colour in the dark — a broad wash, then a brighter
+  // heart beating slowly inside it, so each cloud reads as a place.
   for (const n of world.nebulae) {
     const s = toScreen(cam, n.x, n.y);
     const r = n.radius * cam.zoom;
+    const pulse = 0.85 + 0.15 * Math.sin(t * 0.11 + n.drift);
     const g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, r);
-    g.addColorStop(0, `hsla(${n.hue}, 60%, 32%, 0.10)`);
+    g.addColorStop(0, `hsla(${n.hue}, ${n.sat}%, 36%, ${0.13 * pulse})`);
+    g.addColorStop(0.55, `hsla(${n.hue}, ${n.sat}%, 28%, ${0.07 * pulse})`);
     g.addColorStop(1, 'hsla(220, 60%, 20%, 0)');
     ctx.fillStyle = g;
     ctx.fillRect(s.x - r, s.y - r, r * 2, r * 2);
+    const cr = r * n.core;
+    const cg = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, cr);
+    cg.addColorStop(0, `hsla(${(n.hue + 24) % 360}, ${n.sat}%, 48%, ${0.10 * pulse})`);
+    cg.addColorStop(1, 'hsla(220, 60%, 20%, 0)');
+    ctx.fillStyle = cg;
+    ctx.fillRect(s.x - cr, s.y - cr, cr * 2, cr * 2);
   }
-  // Three parallax star layers: the far ones barely move with the camera.
+  // Four parallax star layers: the far ones barely move with the camera,
+  // and the nearest dust does not twinkle at all — it just drifts.
   world.starfield.forEach((layer, li) => {
-    const par = [0.12, 0.3, 0.55][li];
+    const par = [0.12, 0.3, 0.55, 0.05][li];
     for (const star of layer) {
       const sx = ((star.x - cam.x * par) % 2600 + 2600) % 2600 - 1300 + VIEW_W / 2;
       const sy = ((star.y - cam.y * par) % 1800 + 1800) % 1800 - 900 + VIEW_H / 2;
-      const tw = 0.55 + 0.45 * Math.sin(t * 1.4 + star.twinkle);
-      ctx.globalAlpha = tw * (0.35 + li * 0.25);
-      ctx.fillStyle = '#dfe8ff';
+      if (sx < -6 || sx > VIEW_W + 6 || sy < -6 || sy > VIEW_H + 6) continue;
+      const tw = li === 3 ? 1 : 0.55 + 0.45 * Math.sin(t * 1.4 + star.twinkle);
+      ctx.globalAlpha = tw * [0.5, 0.62, 0.8, 0.16][li];
+      ctx.fillStyle = star.tint || '#dfe8ff';
       ctx.fillRect(sx, sy, star.size, star.size);
+      if (star.bright) {
+        // A sparkle cross on the few bright ones.
+        ctx.globalAlpha = tw * 0.5;
+        const L = star.size * 3.2;
+        ctx.fillRect(sx - L, sy + star.size / 2 - 0.5, L * 2 + star.size, 1);
+        ctx.fillRect(sx + star.size / 2 - 0.5, sy - L, 1, L * 2 + star.size);
+      }
     }
   });
   ctx.globalAlpha = 1;
@@ -169,6 +194,179 @@ function drawDerelict(ctx, world, cam) {
   drawBodyLabel(ctx, s, 'SS Meridian · 失联货船', d.surveyed);
 }
 
+// ---- the sites: a comet, a dead station, a ring of stones ----
+
+function drawComet(ctx, world, cam, t, now) {
+  const c = world.comet;
+  if (!isCharted(c, now)) return;
+  const s = toScreen(cam, c.x, c.y);
+  const speed = Math.hypot(c.vx, c.vy) || 1;
+  const ux = c.vx / speed;
+  const uy = c.vy / speed;
+  // The tail: a widening stream of ice dust behind the head, longest where
+  // the comet runs fastest, always pointing away from where it is going.
+  const tailLen = 200 * cam.zoom;
+  for (let i = 14; i >= 1; i--) {
+    const f = i / 14;
+    ctx.globalAlpha = (1 - f) * 0.30;
+    ctx.fillStyle = '#bfe8ff';
+    ctx.beginPath();
+    ctx.arc(s.x - ux * f * tailLen, s.y - uy * f * tailLen, (1.5 + f * 12) * cam.zoom, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // Coma and nucleus.
+  const r = c.radius * cam.zoom;
+  const glow = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, r * 2.6);
+  glow.addColorStop(0, 'rgba(191, 232, 255, 0.55)');
+  glow.addColorStop(0.4, 'rgba(140, 200, 255, 0.18)');
+  glow.addColorStop(1, 'rgba(140, 200, 255, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(s.x, s.y, r * 2.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#eef8ff';
+  ctx.beginPath();
+  ctx.arc(s.x, s.y, r * 0.5, 0, Math.PI * 2);
+  ctx.fill();
+  if (c.echoFlash > 0) {
+    ctx.strokeStyle = `rgba(125, 249, 255, ${c.echoFlash * 0.8})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, r + 10, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  drawBodyLabel(ctx, s, `Pale Wanderer · 苍尾彗星${c.surveyed ? ' ✓' : ''}`, c.surveyed, r);
+}
+
+function drawStation(ctx, world, cam, t, now) {
+  const st = world.station;
+  if (!isCharted(st, now)) return;
+  const s = toScreen(cam, st.x, st.y);
+  const r = st.radius * cam.zoom;
+  // A cold halo of dead running lights.
+  const glow = ctx.createRadialGradient(s.x, s.y, r * 0.4, s.x, s.y, r * 2.1);
+  glow.addColorStop(0, 'rgba(147, 165, 189, 0.30)');
+  glow.addColorStop(1, 'rgba(147, 165, 189, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(s.x, s.y, r * 2.1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.save();
+  ctx.translate(s.x, s.y);
+  ctx.rotate(st.angle);
+  // Solar wings, dark blue with their cell grid still on them.
+  ctx.fillStyle = '#2c4d7d';
+  ctx.fillRect(-r * 1.85, -r * 0.30, r * 0.95, r * 0.60);
+  ctx.fillRect(r * 0.90, -r * 0.30, r * 0.95, r * 0.60);
+  ctx.strokeStyle = 'rgba(160, 195, 240, 0.45)';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) {
+    ctx.beginPath();
+    ctx.moveTo(-r * 1.85 + i * r * 0.24, -r * 0.30);
+    ctx.lineTo(-r * 1.85 + i * r * 0.24, r * 0.30);
+    ctx.moveTo(r * 0.90 + i * r * 0.24, -r * 0.30);
+    ctx.lineTo(r * 0.90 + i * r * 0.24, r * 0.30);
+    ctx.stroke();
+  }
+  // The habitat ring and its spokes.
+  ctx.strokeStyle = '#93a5bd';
+  ctx.lineWidth = Math.max(2.5, r * 0.10);
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = Math.max(1.5, r * 0.06);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(a) * r * 0.78, Math.sin(a) * r * 0.78);
+    ctx.stroke();
+  }
+  // Hub, and one light that never stopped blinking.
+  ctx.fillStyle = '#aebdd2';
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.30, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#0a1220';
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.15, 0, Math.PI * 2);
+  ctx.fill();
+  const blink = 0.5 + 0.5 * Math.sin(t * 3.1);
+  ctx.fillStyle = `rgba(255, 90, 74, ${0.25 + 0.75 * blink})`;
+  ctx.beginPath();
+  ctx.arc(0, -r * 0.78, 3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  if (st.echoFlash > 0) {
+    ctx.strokeStyle = `rgba(125, 249, 255, ${st.echoFlash * 0.7})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, r * 1.15, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (st.surveyed) {
+    ctx.strokeStyle = 'rgba(232, 220, 192, 0.65)';
+    ctx.setLineDash([4, 5]);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, r * 1.15, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  drawBodyLabel(ctx, s, `Hush Station · 寂声空间站${st.surveyed ? ' ✓' : ''}`, st.surveyed, r);
+}
+
+function drawRuins(ctx, world, cam, t, now) {
+  const ru = world.ruins;
+  if (!isCharted(ru, now)) return;
+  const s = toScreen(cam, ru.x, ru.y);
+  const r = ru.radius * cam.zoom;
+  // Seven stones standing in a ring, turning almost too slowly to see,
+  // around a core that still breathes light.
+  const pulse = 0.5 + 0.3 * Math.sin(t * 1.7);
+  const glow = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, r * 1.9);
+  glow.addColorStop(0, `rgba(125, 249, 255, ${0.20 * pulse + 0.08})`);
+  glow.addColorStop(1, 'rgba(125, 249, 255, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(s.x, s.y, r * 1.9, 0, Math.PI * 2);
+  ctx.fill();
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + t * 0.03;
+    const px = s.x + Math.cos(a) * r * 0.92;
+    const py = s.y + Math.sin(a) * r * 0.92;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(a + Math.PI / 2);
+    ctx.fillStyle = '#5d6a7d';
+    ctx.fillRect(-r * 0.09, -r * 0.26, r * 0.18, r * 0.52);
+    ctx.fillStyle = 'rgba(220, 235, 255, 0.35)';
+    ctx.fillRect(-r * 0.09, -r * 0.26, r * 0.18, r * 0.05);
+    ctx.fillStyle = `rgba(125, 249, 255, ${0.4 + 0.6 * pulse})`;
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.1, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  // The core: a small diamond of precursor light.
+  ctx.save();
+  ctx.translate(s.x, s.y);
+  ctx.rotate(Math.PI / 4 + t * 0.2);
+  ctx.fillStyle = `rgba(255, 215, 106, ${0.55 + 0.35 * pulse})`;
+  const d = r * 0.16;
+  ctx.fillRect(-d / 2, -d / 2, d, d);
+  ctx.restore();
+  if (ru.echoFlash > 0) {
+    ctx.strokeStyle = `rgba(125, 249, 255, ${ru.echoFlash * 0.7})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, r + 10, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  drawBodyLabel(ctx, s, `The Listening Stones · 听石遗迹${ru.surveyed ? ' ✓' : ''}`, ru.surveyed, r);
+}
+
 function drawGate(ctx, world, cam, t) {
   const g = world.gate;
   const s = toScreen(cam, g.x, g.y);
@@ -223,27 +421,20 @@ function drawPlanet(ctx, planet, cam, t, now) {
   ctx.beginPath();
   ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
   ctx.fill();
-  // Craters and surface marks, stable per planet.
-  const rng = mulberryLike(planet.speckleSeed);
+  // The surface, painted by kind inside the limb: every world wears its
+  // own weather, stable per planet from its speckle seed.
   ctx.save();
   ctx.beginPath();
   ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
   ctx.clip();
-  for (let i = 0; i < 9; i++) {
-    const a = rng() * Math.PI * 2;
-    const d = rng() * r * 0.7;
-    const cr = r * (0.08 + rng() * 0.14);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
-    ctx.beginPath();
-    ctx.arc(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, cr, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  drawPlanetSurface(ctx, planet, s, r, t);
   // Terminator shadow on the night side.
   ctx.fillStyle = 'rgba(2, 4, 10, 0.35)';
   ctx.beginPath();
   ctx.arc(s.x + r * 0.55, s.y + r * 0.4, r * 0.95, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+  drawPlanetOrbitals(ctx, planet, s, r, t);
   if (planet.gasGiant) {
     ctx.save();
     ctx.translate(s.x, s.y);
@@ -279,6 +470,185 @@ function drawPlanet(ctx, planet, cam, t, now) {
   drawBodyLabel(ctx, s, `${planet.name} · ${planet.cn}${planet.surveyed ? ' ✓' : ''}`, planet.surveyed, r);
 }
 
+// One painter per kind of world, all drawn inside the clipped limb.
+// The speckle seed keeps every mark in the same place on every visit.
+function drawPlanetSurface(ctx, planet, s, r, t) {
+  const rng = mulberryLike(planet.speckleSeed);
+  const speckle = (n, style) => {
+    for (let i = 0; i < n; i++) {
+      const a = rng() * Math.PI * 2;
+      const d = rng() * r * 0.7;
+      const cr = r * (0.08 + rng() * 0.14);
+      ctx.fillStyle = style;
+      ctx.beginPath();
+      ctx.arc(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, cr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+  switch (planet.style) {
+    case 'ice': {
+      speckle(5, 'rgba(255, 255, 255, 0.20)');
+      // Polar caps: the tundra keeps its snow at both ends.
+      ctx.fillStyle = 'rgba(244, 250, 255, 0.85)';
+      ctx.beginPath();
+      ctx.ellipse(s.x, s.y - r * 0.88, r * 0.52, r * 0.24, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(s.x, s.y + r * 0.92, r * 0.4, r * 0.18, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Crack lines in the ice sheet.
+      ctx.strokeStyle = 'rgba(190, 230, 255, 0.5)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 4; i++) {
+        const y0 = s.y - r * 0.4 + rng() * r * 0.8;
+        ctx.beginPath();
+        ctx.moveTo(s.x - r * 0.7, y0);
+        ctx.lineTo(s.x - r * 0.2, y0 + (rng() - 0.5) * r * 0.3);
+        ctx.lineTo(s.x + r * 0.3, y0 + (rng() - 0.5) * r * 0.2);
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'mist': {
+      // Slow swirls of violet weather, turning as you watch.
+      ctx.lineWidth = Math.max(2, r * 0.13);
+      for (let i = 0; i < 4; i++) {
+        const yy = s.y - r * 0.66 + i * r * 0.42;
+        const off = Math.sin(t * 0.24 + i * 1.7) * r * 0.14;
+        ctx.strokeStyle = i % 2 ? 'rgba(255, 240, 255, 0.20)' : 'rgba(70, 40, 110, 0.25)';
+        ctx.beginPath();
+        ctx.ellipse(s.x + off, yy, r * 0.94, r * 0.20, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'lava': {
+      // Cooling basalt over a lit heart: dark plates, glowing seams.
+      speckle(7, 'rgba(20, 8, 6, 0.35)');
+      ctx.strokeStyle = '#ff9a3c';
+      ctx.lineWidth = 1.6;
+      for (let i = 0; i < 5; i++) {
+        let px = s.x + (rng() - 0.5) * r * 1.1;
+        let py = s.y + (rng() - 0.5) * r * 1.1;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        for (let j = 0; j < 3; j++) {
+          px += (rng() - 0.5) * r * 0.55;
+          py += (rng() - 0.5) * r * 0.55;
+          ctx.lineTo(px, py);
+        }
+        ctx.globalAlpha = 0.55 + 0.3 * Math.sin(t * 1.6 + i);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#ffc46a';
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath();
+        ctx.arc(s.x + (rng() - 0.5) * r * 1.2, s.y + (rng() - 0.5) * r * 1.2, r * 0.045, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+    case 'giant': {
+      // Cloud bands, alternating cream and rust, and one great storm.
+      for (let i = 0; i < 7; i++) {
+        const yy = s.y - r * 0.84 + i * r * 0.28;
+        ctx.fillStyle = i % 2 ? 'rgba(120, 70, 30, 0.20)' : 'rgba(255, 244, 214, 0.16)';
+        ctx.fillRect(s.x - r, yy, r * 2, r * 0.15);
+      }
+      ctx.fillStyle = 'rgba(232, 112, 74, 0.55)';
+      ctx.beginPath();
+      ctx.ellipse(s.x + r * 0.3, s.y + r * 0.28, r * 0.22, r * 0.12, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 220, 170, 0.5)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(s.x + r * 0.3, s.y + r * 0.28, r * 0.3, r * 0.17, -0.2, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
+    case 'swamp': {
+      speckle(5, 'rgba(10, 40, 10, 0.30)');
+      // Bioluminescent blooms, breathing in the mire.
+      for (let i = 0; i < 7; i++) {
+        const a = rng() * Math.PI * 2;
+        const d = rng() * r * 0.72;
+        const glow = 0.35 + 0.4 * (0.5 + 0.5 * Math.sin(t * 1.8 + i * 2.1));
+        ctx.fillStyle = `rgba(182, 255, 122, ${glow})`;
+        ctx.beginPath();
+        ctx.arc(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, r * (0.05 + rng() * 0.05), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+    case 'relic': {
+      // Too smooth for weather: one engraved circle, turning very slowly.
+      ctx.strokeStyle = 'rgba(230, 240, 255, 0.5)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([r * 0.22, r * 0.13]);
+      ctx.lineDashOffset = -t * 6;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, r * 0.62, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(255, 215, 106, 0.8)';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, r * 0.07, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    default: {
+      // 'rock' and anything unstyled: honest craters with lit rims.
+      speckle(9, 'rgba(0, 0, 0, 0.22)');
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 4; i++) {
+        const a = rng() * Math.PI * 2;
+        const d = rng() * r * 0.6;
+        ctx.beginPath();
+        ctx.arc(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, r * (0.1 + rng() * 0.1), Math.PI * 1.1, Math.PI * 1.7);
+        ctx.stroke();
+      }
+    }
+  }
+}
+
+// What circles a world, drawn outside the limb: Tumble's moonlet and the
+// Quiet's orbiting shards of the chart its relic was torn from.
+function drawPlanetOrbitals(ctx, planet, s, r, t) {
+  if (planet.style === 'rock') {
+    const a = t * 0.35 + planet.speckleSeed % 6;
+    const mx = s.x + Math.cos(a) * r * 1.55;
+    const my = s.y + Math.sin(a) * r * 0.62;
+    ctx.fillStyle = '#cfc4a8';
+    ctx.beginPath();
+    ctx.arc(mx, my, Math.max(3, r * 0.14), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+    ctx.beginPath();
+    ctx.arc(mx + r * 0.05, my + r * 0.04, Math.max(2, r * 0.09), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (planet.style === 'relic') {
+    for (let i = 0; i < 3; i++) {
+      const a = t * 0.22 + (i / 3) * Math.PI * 2;
+      const px = s.x + Math.cos(a) * r * 1.4;
+      const py = s.y + Math.sin(a) * r * 1.4;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(a + t * 0.5);
+      ctx.fillStyle = 'rgba(180, 205, 240, 0.85)';
+      ctx.beginPath();
+      ctx.moveTo(0, -6);
+      ctx.lineTo(4.5, 4);
+      ctx.lineTo(-4.5, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+}
+
 function drawBodyLabel(ctx, s, text, solid, radius = 40) {
   ctx.font = `600 12px ${FONT}`;
   ctx.textAlign = 'center';
@@ -297,32 +667,91 @@ function drawPingWaves(ctx, scan, cam) {
     const s = toScreen(cam, wave.x, wave.y);
     const r = wave.r * cam.zoom;
     const fade = 1 - wave.r / (wave.maxR + 40);
-    ctx.strokeStyle = `rgba(125, 249, 255, ${0.75 * fade})`;
+    // The ink wash inside the ring: the disc the echo has already crossed
+    // holds a breath of light, so the chart visibly fills in behind it.
+    if (r > 4) {
+      const wash = ctx.createRadialGradient(s.x, s.y, r * 0.55, s.x, s.y, r);
+      wash.addColorStop(0, 'rgba(125, 249, 255, 0)');
+      wash.addColorStop(0.85, `rgba(125, 249, 255, ${0.05 * fade})`);
+      wash.addColorStop(1, `rgba(125, 249, 255, ${0.10 * fade})`);
+      ctx.fillStyle = wash;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // A bright leading edge, a soft body, and a trailing echo of itself.
+    ctx.strokeStyle = `rgba(210, 253, 255, ${0.9 * fade})`;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.strokeStyle = `rgba(125, 249, 255, ${0.25 * fade})`;
-    ctx.lineWidth = 8;
+    ctx.strokeStyle = `rgba(125, 249, 255, ${0.28 * fade})`;
+    ctx.lineWidth = 9;
     ctx.beginPath();
-    ctx.arc(s.x, s.y, Math.max(0, r - 26 * cam.zoom), 0, Math.PI * 2);
+    ctx.arc(s.x, s.y, Math.max(0, r - 16 * cam.zoom), 0, Math.PI * 2);
     ctx.stroke();
+    ctx.strokeStyle = `rgba(125, 249, 255, ${0.16 * fade})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, Math.max(0, r - 44 * cam.zoom), 0, Math.PI * 2);
+    ctx.stroke();
+    // Range ticks riding the leading edge, like a ruler sweeping the dark.
+    ctx.strokeStyle = `rgba(210, 253, 255, ${0.55 * fade})`;
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const inner = r - (i % 6 === 0 ? 13 : 7);
+      ctx.beginPath();
+      ctx.moveTo(s.x + Math.cos(a) * inner, s.y + Math.sin(a) * inner);
+      ctx.lineTo(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r);
+      ctx.stroke();
+    }
   }
 }
 
-function drawShip(ctx, ship, cam) {
+function drawShip(ctx, ship, cam, t) {
   const s = toScreen(cam, ship.x, ship.y);
+  // The ion wake: fading beads along the path just flown, so a still frame
+  // still shows the flight.
+  if (ship.trail) {
+    for (let i = ship.trail.length - 1; i >= 2; i--) {
+      const p = toScreen(cam, ship.trail[i].x, ship.trail[i].y);
+      const f = 1 - i / ship.trail.length;
+      ctx.globalAlpha = f * 0.38;
+      ctx.fillStyle = '#7df9ff';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 0.8 + f * 3.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  // A soft engine glow under the hull, always on.
+  const glow = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, 34);
+  glow.addColorStop(0, 'rgba(125, 249, 255, 0.20)');
+  glow.addColorStop(1, 'rgba(125, 249, 255, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(s.x, s.y, 34, 0, Math.PI * 2);
+  ctx.fill();
   ctx.save();
   ctx.translate(s.x, s.y);
   ctx.rotate(ship.angle);
-  // Engine flame while thrusting.
+  // Engine flame while thrusting: a two-tone plume whose flicker is a
+  // function of time, never of chance, so a staged frame restages exactly.
   if (ship.thrusting) {
-    const flick = 14 + Math.random() * 8;
-    ctx.fillStyle = 'rgba(255, 170, 60, 0.9)';
+    const flick = 15 + Math.sin(t * 42) * 3.5 + Math.sin(t * 97) * 2;
+    ctx.fillStyle = 'rgba(255, 140, 50, 0.55)';
     ctx.beginPath();
-    ctx.moveTo(-12, -5);
+    ctx.moveTo(-11, -7);
+    ctx.lineTo(-13 - flick * 1.25, 0);
+    ctx.lineTo(-11, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 205, 110, 0.95)';
+    ctx.beginPath();
+    ctx.moveTo(-12, -4.5);
     ctx.lineTo(-12 - flick, 0);
-    ctx.lineTo(-12, 5);
+    ctx.lineTo(-12, 4.5);
     ctx.closePath();
     ctx.fill();
   }
@@ -387,6 +816,22 @@ function panel(ctx, x, y, w, h) {
   ctx.roundRect(x, y, w, h, 8);
   ctx.fill();
   ctx.stroke();
+  // A hairline of light along the top edge, and corner ticks like a
+  // surveyor's frame: small polish, but the eye reads it as finished.
+  ctx.strokeStyle = 'rgba(125, 249, 255, 0.35)';
+  ctx.beginPath();
+  ctx.moveTo(x + 10, y + 1);
+  ctx.lineTo(x + w - 10, y + 1);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(232, 220, 192, 0.55)';
+  const c = 7;
+  for (const [cx, cy, dx, dy] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + dx * c, cy);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx, cy + dy * c);
+    ctx.stroke();
+  }
 }
 
 function drawTopBar(ctx, state) {
@@ -396,7 +841,28 @@ function drawTopBar(ctx, state) {
   ctx.fillText(`目标：勘测 7 颗星球，返回星门 · 已发现 ${state.discovered}/7`, 18, 30);
   ctx.font = `13px ${FONT}`;
   ctx.fillStyle = UI.dim;
-  ctx.fillText(`分数 ${state.score}`, 18, 52);
+  ctx.fillText(`分数 ${state.score}${state.found ? ` · 奇遇 ${state.found}/4` : ''}`, 18, 52);
+  // Chart pips: one bead per world, gold once it is surveyed, a hollow
+  // ring while only an echo has touched it.
+  state.world.planets.forEach((p, i) => {
+    const cx = 20 + i * 17;
+    const cy = 68;
+    if (p.surveyed) {
+      ctx.fillStyle = '#ffd76a';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = isCharted(p, state.now) ? 'rgba(125, 249, 255, 0.8)' : 'rgba(138, 148, 168, 0.5)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  });
+  ctx.font = `11px ${FONT}`;
+  ctx.fillStyle = UI.dim;
+  ctx.fillText('星图进度', 20 + 7 * 17 + 4, 72);
   // Mission clock, centred.
   ctx.textAlign = 'center';
   ctx.font = `600 18px ${FONT}`;
@@ -415,9 +881,19 @@ function bar(ctx, x, y, w, label, frac, color, text) {
   ctx.textAlign = 'left';
   ctx.fillText(label, x, y - 6);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
-  ctx.fillRect(x, y, w, 10);
-  ctx.fillStyle = color;
-  ctx.fillRect(x, y, Math.max(0, w * Math.min(1, frac)), 10);
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, 10, 5);
+  ctx.fill();
+  const fw = Math.max(0, w * Math.min(1, frac));
+  if (fw > 1) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(x, y, fw, 10, 5);
+    ctx.fill();
+    // A bright cap on the leading edge of the fill.
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+    ctx.fillRect(x + fw - 2, y + 1.5, 2, 7);
+  }
   ctx.fillStyle = UI.ink;
   ctx.textAlign = 'left';
   ctx.fillText(text, x + w + 8, y + 10);
@@ -500,6 +976,20 @@ function drawMinimap(ctx, state) {
     if (p.surveyed) dot(p.x, p.y, p.color, 3.5);
     else if (isCharted(p, state.now)) dot(p.x, p.y, 'rgba(232,220,192,0.7)', 2.5);
   }
+  // The sites ride the chart as small amber diamonds once an echo finds them.
+  for (const site of state.world.sites) {
+    if (!isCharted(site, state.now)) continue;
+    const px = cx + site.x * scale;
+    const py = cy + site.y * scale;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = site.surveyed ? '#ffd76a' : 'rgba(255, 179, 71, 0.75)';
+    const d = site.surveyed ? 3.4 : 2.6;
+    ctx.fillRect(-d / 2, -d / 2, d, d);
+    ctx.restore();
+  }
+  if (isCharted(state.world.derelict, state.now)) dot(state.world.derelict.x, state.world.derelict.y, 'rgba(168,180,200,0.8)', 2.5);
   dot(state.world.gate.x, state.world.gate.y, '#7df9ff', 3);
   dot(state.ship.x, state.ship.y, '#ffffff', 3.5);
   ctx.restore();
@@ -616,8 +1106,8 @@ export function drawTitle(ctx, state) {
 
   // The rules, on the screen, because the judge only sees screenshots.
   const x = VIEW_W / 2 - 330;
-  const y = 356;
-  panel(ctx, x, y, 660, 218);
+  const y = 348;
+  panel(ctx, x, y, 660, 242);
   ctx.textAlign = 'left';
   ctx.font = `700 15px ${FONT}`;
   ctx.fillStyle = UI.ink;
@@ -629,6 +1119,7 @@ export function drawTitle(ctx, state) {
     '靠近星球并减速，按 E — 勘测：取走资源，写进发现日志',
     '燃料有限：贴光环巨行星大气层可汲取，星门可停靠升级',
     '星门按 U 升级：大油箱 / 强力声呐 / 离子引擎（用货舱资源换）',
+    '奇遇：拦截彗星采冰 · 唤醒空间站广播全图 · 听石遗迹修船',
     '小行星会撞伤船体；太阳耀斑会让声呐减半；窗口 10 分钟',
   ];
   rules.forEach((r, i) => {
@@ -665,12 +1156,13 @@ export function drawEnd(ctx, state, won) {
   const rows = [
     `分数：${state.score}`,
     `发现：${state.discovered} / 7 颗星球`,
+    `奇遇：${state.found || 0} / 4 处（失联货船 · 彗星 · 空间站 · 遗迹）`,
     `货舱：${Object.entries(state.hold).filter(([, v]) => v > 0).map(([k, v]) => `${RESOURCES[k].cn} ×${v}`).join(' · ') || '空'}`,
     `用时：${fmtClock(MISSION_SECONDS - state.timeLeft)} / 10:00`,
   ];
   rows.forEach((r, i) => {
     ctx.fillStyle = i % 2 ? '#c9cfdd' : UI.ink;
-    ctx.fillText(r, VIEW_W / 2, y + 162 + i * 32);
+    ctx.fillText(r, VIEW_W / 2, y + 156 + i * 30);
   });
   ctx.font = `13px ${FONT}`;
   ctx.fillStyle = UI.dim;

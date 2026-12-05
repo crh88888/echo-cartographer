@@ -48,6 +48,7 @@ function freshState() {
     hold: {},
     score: 0,
     discovered: 0,
+    found: 0, // finds that are not worlds: the derelict and the three sites
     timeLeft: MISSION_SECONDS,
     elapsed: 0,
     now: 0,
@@ -178,13 +179,15 @@ function update(dt) {
     if (target && target.slowEnough) {
       const result = survey(state, target);
       if (result) {
-        const { body, gained, score } = result;
+        const { body, gained, score, note, events } = result;
         state.banner = {
           text: `发现：${body.name} · ${body.cn}`,
-          sub: `${gained.name} ×${gained.amount} 已入舱 · +${score} 分`,
+          sub: note ? `${note} · +${score} 分` : `${gained.name} ×${gained.amount} 已入舱 · +${score} 分`,
           until: state.now + 3.2,
         };
-        logLine(state.log, `勘测 ${body.name}：${gained.name} ×${gained.amount}`, 'find');
+        if (gained) logLine(state.log, `勘测 ${body.name}：${gained.name} ×${gained.amount}`, 'find');
+        else logLine(state.log, `勘测 ${body.name} · ${body.cn}`, 'find');
+        for (const ev of events || []) logLine(state.log, ev.text, ev.kind);
         if (body.relic) logLine(state.log, '古代遗物：声呐范围提升', 'good');
         playDiscovery();
       }

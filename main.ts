@@ -3,14 +3,17 @@
 // (game/index.html and its ES modules, no library, no network request). The
 // program hands it in: it copies game/ and screenshots/ from beside this file
 // to /output and writes /output/dossier.json with the vendored make.fun
-// library. Outside the grader, MAKEFUN_OUTPUT_DIR stands in for /output:
+// library (vendor/, byte-identical to the kit's, never edited here).
+// Outside the grader, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 //
 // The game is ECHO CARTOGRAPHER （回声测绘者）: a survey skiff charts the dark
 // Kestrel Reach, where no world shows itself until a sonar ping's echo inks
-// it onto the chart. Seven worlds to survey, fuel that makes every route a
-// decision, a gas giant to skim, a derelict to find, upgrades at the Gate,
-// solar flares, and ten minutes to come home.
+// it onto the chart. Seven worlds to survey, each with its own painted
+// weather, fuel that makes every route a decision, a gas giant to skim, a
+// derelict to find, a comet to intercept, a dead station whose transponder
+// can light the whole chart at once, precursor ruins that mend the hull,
+// upgrades at the Gate, solar flares, and ten minutes to come home.
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';

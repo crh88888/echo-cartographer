@@ -10,9 +10,14 @@ Kestrel system: fire a ping and the echo inks each world it passes onto your
 star chart, then fly close, slow down and survey it for the resources in your
 hold. Fuel makes every route a decision — skim the gas giant Halo's atmosphere
 to refuel, or dock at Kestrel Gate and spend your hold on a bigger tank, a
-stronger sonar or a better engine. Seven worlds to chart, a derelict to find,
-asteroids to dodge, solar flares that halve your sonar, and ten minutes to
-bring the chart home.
+stronger sonar or a better engine. Seven worlds to chart, each wearing its
+own weather — ice caps, lava seams, violet mist, breathing swamp blooms, an
+engraved relic world — and four finds that are not worlds at all: a drifting
+derelict, a comet on a long ellipse you must intercept for its pure ice, a
+dead station whose waking transponder broadcasts one echo that inks the
+whole chart at once, and a ring of precursor stones whose repair swarm mends
+your hull. Asteroids to dodge, solar flares that halve your sonar, and ten
+minutes to bring the chart home.
 
 ## Run it
 
@@ -35,7 +40,9 @@ then open http://localhost:8080 in a desktop browser.
 - **Space / click** — fire the sonar ping. The ring reveals every world it
   passes for 9 seconds and inks it on the chart. A ping costs a little fuel.
 - **E** — survey the world beside you, approached slowly: its resource goes
-  into the hold and the find is written into the discovery log.
+  into the hold and the find is written into the discovery log. The same key
+  intercepts the comet, wakes the station and reads the stones — each find
+  pays differently, and none of them counts toward the seven worlds.
 - **U** — at Kestrel Gate, open the dock: buy a bigger fuel tank, a stronger
   sonar or an ion engine with the resources in your hold.
 - **P** — pause. **M** — mute.

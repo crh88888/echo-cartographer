@@ -20,6 +20,7 @@ export function createShip() {
     pingCooldown: 0,
     docked: false, // within the Gate's arms
     skimming: false, // inside Halo's atmosphere, drinking fuel
+    trail: [], // recent positions, newest first: the ion wake the eye follows
   };
 }
 
@@ -52,6 +53,11 @@ export function updateShip(ship, keys, world, dt) {
   }
   ship.x += ship.vx * dt;
   ship.y += ship.vy * dt;
+
+  // The ion wake: a short ribbon of where the skiff has just been, laid
+  // down every step and capped, so the renderer can draw the flight itself.
+  ship.trail.unshift({ x: ship.x, y: ship.y });
+  if (ship.trail.length > 26) ship.trail.length = 26;
 
   // The Reach has an edge: the chart ends, and so does the flight.
   const halfW = 2600;

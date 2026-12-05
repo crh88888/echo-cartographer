@@ -49,13 +49,13 @@ export const GRAVITY = {
 // The order is the order the chart lists them; orbit radii keep them spread
 // so a route is always a decision.
 export const PLANETS = [
-  { id: 'vessa', name: 'Vessa', cn: '苔原星', color: '#9fd8c9', radius: 46, orbit: 820, angle: 0.6, speed: 0.021, resource: 'ice', yield: 24, blurb: '冰封苔原，钻取淡水冰' },
-  { id: 'brume', name: 'Brume', cn: '雾霭星', color: '#c9a7e8', radius: 40, orbit: 1080, angle: 2.4, speed: 0.017, resource: 'gas', yield: 22, blurb: '紫雾深处藏着轻气体' },
-  { id: 'cinder', name: 'Cinder', cn: '余烬星', color: '#e8704a', radius: 52, orbit: 1420, angle: 4.1, speed: 0.014, resource: 'metal', yield: 26, blurb: '冷却熔岩下的富金属矿脉' },
-  { id: 'tumble', name: 'Tumble', cn: '碎石星', color: '#b8a88a', radius: 36, orbit: 1760, angle: 1.2, speed: 0.012, resource: 'metal', yield: 18, blurb: '碎裂小行星，裸露的矿石' },
-  { id: 'halo', name: 'Halo', cn: '光环巨行星', color: '#e8c96a', radius: 96, orbit: 2150, angle: 5.3, speed: 0.009, resource: 'gas', yield: 30, blurb: '气态巨行星：贴近大气层可补充燃料', gasGiant: true },
-  { id: 'mire', name: 'Mire', cn: '沼泽星', color: '#7ec850', radius: 44, orbit: 2580, angle: 3.3, speed: 0.0075, resource: 'bio', yield: 20, blurb: '发光沼泽里的生物样本' },
-  { id: 'quiet', name: 'The Quiet', cn: '寂静星', color: '#8fb8e8', radius: 58, orbit: 2980, angle: 0.2, speed: 0.006, resource: 'relic', yield: 1, blurb: '古代遗物：先行者的星图碎片', relic: true },
+  { id: 'vessa', name: 'Vessa', cn: '苔原星', color: '#9fd8c9', radius: 46, orbit: 820, angle: 0.6, speed: 0.021, resource: 'ice', yield: 24, style: 'ice', blurb: '冰封苔原，钻取淡水冰' },
+  { id: 'brume', name: 'Brume', cn: '雾霭星', color: '#c9a7e8', radius: 40, orbit: 1080, angle: 2.4, speed: 0.017, resource: 'gas', yield: 22, style: 'mist', blurb: '紫雾深处藏着轻气体' },
+  { id: 'cinder', name: 'Cinder', cn: '余烬星', color: '#e8704a', radius: 52, orbit: 1420, angle: 4.1, speed: 0.014, resource: 'metal', yield: 26, style: 'lava', blurb: '冷却熔岩下的富金属矿脉' },
+  { id: 'tumble', name: 'Tumble', cn: '碎石星', color: '#b8a88a', radius: 36, orbit: 1760, angle: 1.2, speed: 0.012, resource: 'metal', yield: 18, style: 'rock', blurb: '碎裂小行星，裸露的矿石' },
+  { id: 'halo', name: 'Halo', cn: '光环巨行星', color: '#e8c96a', radius: 96, orbit: 2150, angle: 5.3, speed: 0.009, resource: 'gas', yield: 30, style: 'giant', blurb: '气态巨行星：贴近大气层可补充燃料', gasGiant: true },
+  { id: 'mire', name: 'Mire', cn: '沼泽星', color: '#7ec850', radius: 44, orbit: 2580, angle: 3.3, speed: 0.0075, resource: 'bio', yield: 20, style: 'swamp', blurb: '发光沼泽里的生物样本' },
+  { id: 'quiet', name: 'The Quiet', cn: '寂静星', color: '#8fb8e8', radius: 58, orbit: 2980, angle: 0.2, speed: 0.006, resource: 'relic', yield: 1, style: 'relic', blurb: '古代遗物：先行者的星图碎片', relic: true },
 ];
 
 // --- resources: what the hold carries home ---
@@ -70,6 +70,31 @@ export const RESOURCES = {
 // --- the derelict: one free find, drifting between the inner worlds ---
 export const DERELICT = {
   name: 'SS Meridian', cn: '失联货船 麦瑞迪安号', x: -1150, y: 640, radius: 30, fuelGift: 35,
+};
+
+// --- the sites: three more finds that are not worlds. Each pays differently,
+// and each asks something different of the pilot. ---
+// The comet never sits still: it rides a long ellipse across the whole Reach,
+// so surveying it is an interception, not a visit. Its ice is the purest in
+// the hold, and it is slowest — most catchable — far from the sun.
+export const COMET = {
+  name: 'Pale Wanderer', cn: '苍尾彗星', radius: 20,
+  orbitRx: 2050, orbitRy: 1080, phase: 2.25, speed: 0.055,
+  iceYield: 18, bonus: 150,
+};
+
+// The dead station beyond the belt still has a working transponder: wake it
+// and it broadcasts one long echo that inks every world onto the chart.
+export const STATION = {
+  name: 'Hush Station', cn: '寂声空间站', x: 1560, y: -1420, radius: 46,
+  metalYield: 15, revealSeconds: 14,
+};
+
+// The Listening Stones: a ring of precursor monoliths in the outer dark.
+// Their repair swarm still sleeps in the stone — survey them and it wakes.
+export const RUINS = {
+  name: 'The Listening Stones', cn: '听石遗迹', x: -1980, y: -860, radius: 42,
+  hullGift: 30, bonus: 150,
 };
 
 // --- home: Kestrel Gate, the station you leave from and must come back to ---
