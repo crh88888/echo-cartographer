@@ -1,0 +1,41 @@
+/* style.css — the page around the canvas: a dark room for a dark sky. */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: #02040a;
+  color: #e8dcc0;
+  font-family: "Noto Sans CJK SC", "Noto Sans", system-ui, sans-serif;
+}
+
+.stage {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px;
+}
+
+canvas {
+  display: block;
+  width: min(1280px, 96vw);
+  height: auto;
+  border: 1px solid rgba(232, 220, 192, 0.25);
+  border-radius: 10px;
+  background: #04070f;
+  box-shadow: 0 0 60px rgba(80, 120, 220, 0.18);
+}
+
+.hint {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: #8a94a8;
+}
